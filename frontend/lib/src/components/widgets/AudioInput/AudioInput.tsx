@@ -111,72 +111,9 @@ const AudioInput: React.FC<Props> = ({
   const uploadAbortControllerRef = useRef<AbortController | null>(null)
   const currentBlobUrlRef = useRef<string | null>(null)
   const playbackTimerRef = useRef<number | null>(null)
-  const transcodeAndUploadFileRef = useRef<(wav: Blob) => Promise<void>>()
 
   const widgetId = element.id
   const widgetFormId = element.formId
-
-  const controller = useWaveformController({
-    containerRef,
-    sampleRate: element.sampleRate ?? undefined,
-    events: {
-      onPermissionDenied: async () => {
-        setHasNoMicPermissions(true)
-        return Promise.resolve()
-      },
-      onError: async () => {
-        setIsError(true)
-        return Promise.resolve()
-      },
-      onRecordStart: async () => {
-        setRecordingTime(STARTING_TIME_STRING)
-        setProgressTime(STARTING_TIME_STRING)
-        return Promise.resolve()
-      },
-      onRecordReady: async () => {
-        const duration = formatTime(controller.playback.getDurationMs())
-        setRecordingTime(duration)
-        setProgressTime(duration)
-        return Promise.resolve()
-      },
-      onApprove: async (wav: Blob) => {
-        await transcodeAndUploadFileRef.current?.(wav)
-      },
-      onCancel: async () => {
-        setRecordingTime(STARTING_TIME_STRING)
-        setProgressTime(STARTING_TIME_STRING)
-        return Promise.resolve()
-      },
-      onProgressMs: async (ms: number) => {
-        setRecordingTime(formatTime(ms))
-        return Promise.resolve()
-      },
-      onPlaybackPause: async () => {
-        setProgressTime(formatTime(controller.playback.getCurrentTimeMs()))
-        return Promise.resolve()
-      },
-      onPlaybackFinish: async () => {
-        setProgressTime(formatTime(controller.playback.getDurationMs()))
-        return Promise.resolve()
-      },
-    },
-  })
-
-  const {
-    state,
-    isPlaybackPlaying,
-    start: startController,
-    stop: stopController,
-    approve: approveController,
-    cancel: cancelController,
-    playback: {
-      play: playbackPlayFn,
-      pause: playbackPauseFn,
-      load: playbackLoadFn,
-      getCurrentTimeMs: playbackGetCurrentTimeMsFn,
-      getDurationMs: playbackGetDurationMsFn,
-    },
-  } = controller
 
   const transcodeAndUploadFile = useCallback(
     async (wavBlob: Blob) => {
@@ -207,6 +144,7 @@ const AudioInput: React.FC<Props> = ({
           }
           currentBlobUrlRef.current = blobUrl
         } catch {
+          // Blob URL creation failed - error state will be set below
           setIsError(true)
           setIsUploading(false)
           if (notNullOrUndefined(widgetFormId))
@@ -255,6 +193,7 @@ const AudioInput: React.FC<Props> = ({
             setDeleteFileUrl(upload.fileUrl.deleteUrl)
           }
         } catch {
+          // File upload failed - set error state unless request was cancelled
           if (!abortController.signal.aborted) {
             setIsError(true)
           }
@@ -266,6 +205,7 @@ const AudioInput: React.FC<Props> = ({
           }
         }
       } catch {
+        // Unexpected error during upload process - cleanup and set error state
         if (!abortController.signal.aborted) {
           setIsError(true)
           setIsUploading(false)
@@ -285,7 +225,65 @@ const AudioInput: React.FC<Props> = ({
     ]
   )
 
-  transcodeAndUploadFileRef.current = transcodeAndUploadFile
+  const controller = useWaveformController({
+    containerRef,
+    sampleRate: element.sampleRate ?? undefined,
+    events: {
+      onPermissionDenied: async () => {
+        setHasNoMicPermissions(true)
+        return Promise.resolve()
+      },
+      onError: async () => {
+        setIsError(true)
+        return Promise.resolve()
+      },
+      onRecordStart: async () => {
+        setRecordingTime(STARTING_TIME_STRING)
+        setProgressTime(STARTING_TIME_STRING)
+        return Promise.resolve()
+      },
+      onRecordReady: async () => {
+        const duration = formatTime(controller.playback.getDurationMs())
+        setRecordingTime(duration)
+        setProgressTime(duration)
+        return Promise.resolve()
+      },
+      onApprove: transcodeAndUploadFile,
+      onCancel: async () => {
+        setRecordingTime(STARTING_TIME_STRING)
+        setProgressTime(STARTING_TIME_STRING)
+        return Promise.resolve()
+      },
+      onProgressMs: async (ms: number) => {
+        setRecordingTime(formatTime(ms))
+        return Promise.resolve()
+      },
+      onPlaybackPause: async () => {
+        setProgressTime(formatTime(controller.playback.getCurrentTimeMs()))
+        return Promise.resolve()
+      },
+      onPlaybackFinish: async () => {
+        setProgressTime(formatTime(controller.playback.getDurationMs()))
+        return Promise.resolve()
+      },
+    },
+  })
+
+  const {
+    state,
+    isPlaybackPlaying,
+    start: startController,
+    stop: stopController,
+    approve: approveController,
+    cancel: cancelController,
+    playback: {
+      play: playbackPlayFn,
+      pause: playbackPauseFn,
+      load: playbackLoadFn,
+      getCurrentTimeMs: playbackGetCurrentTimeMsFn,
+      getDurationMs: playbackGetDurationMsFn,
+    },
+  } = controller
 
   const handleClear = useCallback(
     async ({
@@ -392,6 +390,7 @@ const AudioInput: React.FC<Props> = ({
           setProgressTime(formatTime(durationMs))
         }
       } catch {
+        // Playback loading failed - likely a corrupted recording or browser issue
         if (!cancelled) {
           setIsError(true)
         }
@@ -426,6 +425,10 @@ const AudioInput: React.FC<Props> = ({
         cancelAnimationFrame(playbackTimerRef.current)
         playbackTimerRef.current = null
       }
+      if (currentBlobUrlRef.current) {
+        URL.revokeObjectURL(currentBlobUrlRef.current)
+        currentBlobUrlRef.current = null
+      }
     }
   }, [])
 
@@ -444,6 +447,7 @@ const AudioInput: React.FC<Props> = ({
         await playbackPlayFn()
       }
     } catch {
+      // Playback control error - set error state for user feedback
       setIsError(true)
     }
   }, [
@@ -473,6 +477,7 @@ const AudioInput: React.FC<Props> = ({
       const { blob } = await stopController()
       await approveController(blob)
     } catch {
+      // Stop recording or approval error - set error state for user feedback
       setIsError(true)
     }
   }, [approveController, stopController])
