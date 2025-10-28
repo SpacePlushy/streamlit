@@ -27,6 +27,7 @@ import React, {
 
 import { Check, Close, Mic, Send } from "@emotion-icons/material-rounded"
 import { Textarea as UITextArea } from "baseui/textarea"
+import { getLogger } from "loglevel"
 import { useDropzone } from "react-dropzone"
 
 import { useWindowDimensionsContext } from "@streamlit/lib"
@@ -80,6 +81,8 @@ export interface Props {
   uploadClient: FileUploadClient
   fragmentId?: string
 }
+
+const LOG = getLogger("ChatInput")
 
 const updateFile = (
   id: number,
@@ -167,10 +170,8 @@ function ChatInput({
           // 4. Submit immediately with audio info
           submitChatInput(audioInfo)
         } catch (error) {
-          // Silent error - just log and refocus
-          console.error("Audio upload failed:", error)
-
-          // Focus back on input
+          LOG.error("Audio upload failed:", error)
+          // Refocus on input after error
           if (chatInputRef.current) {
             chatInputRef.current.focus()
           }
