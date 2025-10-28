@@ -358,7 +358,12 @@ function ChatInput({
         chatInputRef.current.focus()
       }
 
-      if (!dirty || disabled) {
+      // Allow submission if:
+      // - dirty=true (user typed text or uploaded files), OR
+      // - audioInfo is provided (audio was just recorded and uploaded)
+      // Audio bypasses the dirty check because it's uploaded and submitted
+      // immediately without being added to the files state.
+      if ((!dirty && !audioInfo) || disabled) {
         return
       }
 
