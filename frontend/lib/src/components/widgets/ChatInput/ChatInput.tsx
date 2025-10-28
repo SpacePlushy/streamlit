@@ -114,7 +114,6 @@ function ChatInput({
   // The value specified by the user via the UI. If the user didn't touch this widget's UI, the default value is used.
   const [value, setValue] = useState(element.default)
   const [files, setFiles] = useState<UploadFileInfo[]>([])
-  const [audioFile, setAudioFile] = useState<UploadFileInfo | null>(null)
   const [fileDragged, setFileDragged] = useState(false)
 
   // Read acceptAudio from the element configuration
@@ -133,50 +132,49 @@ function ChatInput({
 
         // Handle async upload logic
         /* eslint-disable @typescript-eslint/no-use-before-define */
-        await (async () => {
-          try {
-            // 1. Fetch upload URL
-            const fileURLsArray = await uploadClient.fetchFileURLs([audioFile])
+        try {
+          // 1. Fetch upload URL
+          const fileURLsArray = await uploadClient.fetchFileURLs([audioFile])
 
-            if (fileURLsArray.length === 0) {
-              throw new Error("Failed to get upload URL for audio file")
-            }
-
-            // 2. Upload audio and wait for completion
-            const uploadedInfo = await uploadAudioFile(
-              fileURLsArray[0],
-              audioFile
-            )
-
-            // 3. Set audio state with uploaded info
-            setAudioFile(uploadedInfo)
-
-            // 4. Submit immediately - React 18's automatic batching ensures state is updated
-            handleSubmit()
-          } catch (error) {
-            // Handle upload error - set error state for audio
-            const errorMessage =
-              error instanceof Error ? error.message : String(error)
-            setAudioFile(
-              new UploadFileInfo(
-                audioFile.name,
-                audioFile.size,
-                getNextLocalFileId(),
-                {
-                  type: "error",
-                  errorMessage,
-                }
-              )
-            )
-
-            // Focus back on input even on error
-            if (chatInputRef.current) {
-              chatInputRef.current.focus()
-            }
+          if (fileURLsArray.length === 0) {
+            throw new Error("Failed to get upload URL for audio file")
           }
-        })().catch(_error => {
-          // Error already handled in the try-catch above
-        })
+
+          const fileUrls = fileURLsArray[0]
+
+          // 2. Upload audio file
+          await uploadClient.uploadFile(
+            {
+              formId: "",
+              ...element,
+            },
+            fileUrls.uploadUrl as string,
+            audioFile,
+            () => {
+              // Progress callback - not needed for silent upload
+            },
+            new AbortController().signal
+          )
+
+          // 3. Create audio file info
+          const audioInfo = new UploadedFileInfoProto({
+            fileId: fileUrls.fileId as string,
+            fileUrls,
+            name: audioFile.name,
+            size: audioFile.size,
+          })
+
+          // 4. Submit immediately with audio info
+          submitChatInput(audioInfo)
+        } catch (error) {
+          // Silent error - just log and refocus
+          console.error("Audio upload failed:", error)
+
+          // Focus back on input
+          if (chatInputRef.current) {
+            chatInputRef.current.focus()
+          }
+        }
         /* eslint-enable @typescript-eslint/no-use-before-define */
       },
     },
@@ -196,16 +194,8 @@ function ChatInput({
       return false
     }
 
-    if (audioFile && audioFile.status.type === "uploading") {
-      return false
-    }
-
-    return (
-      value !== "" ||
-      files.length > 0 ||
-      (audioFile !== null && audioFile.status.type === "uploaded")
-    )
-  }, [files, value, audioFile])
+    return value !== "" || files.length > 0
+  }, [files, value])
 
   const acceptFile = chatInputAcceptFileProtoValueToEnum(element.acceptFile)
   const maxFileSize = sizeConverter(
@@ -256,21 +246,6 @@ function ChatInput({
     [deleteUploadedFile]
   )
 
-  const handleDeleteFileOrAudio = useCallback(
-    (fileId: number): void => {
-      // Check if it's the audio file
-      if (audioFile && audioFile.id === fileId) {
-        // Handle abort/deletion using shared helper
-        deleteUploadedFile(audioFile)
-        setAudioFile(null)
-      } else {
-        // It's a regular file
-        deleteFile(fileId)
-      }
-    },
-    [audioFile, deleteUploadedFile, deleteFile]
-  )
-
   const createChatInputWidgetFilesValue =
     useCallback((): FileUploaderStateProto => {
       const uploadedFileInfo: UploadedFileInfoProto[] = files
@@ -289,78 +264,9 @@ function ChatInput({
       return new FileUploaderStateProto({ uploadedFileInfo })
     }, [files])
 
-  const createChatInputAudioFileInfo = useCallback(():
-    | UploadedFileInfoProto
-    | undefined => {
-    if (!audioFile || audioFile.status.type !== "uploaded") {
-      return undefined
-    }
-
-    const { name, size, status } = audioFile
-    const { fileId, fileUrls } = status
-
-    return new UploadedFileInfoProto({
-      fileId,
-      fileUrls,
-      name,
-      size,
-    })
-  }, [audioFile])
-
   const getNextLocalFileId = useCallback((): number => {
     return counterRef.current++
   }, [])
-
-  const uploadAudioFile = useCallback(
-    async (fileUrls: IFileURLs, file: File): Promise<UploadFileInfo> => {
-      return new Promise((resolve, reject) => {
-        const localFileId = getNextLocalFileId()
-        const abortController = new AbortController()
-
-        const uploadFileInfo = new UploadFileInfo(
-          file.name,
-          file.size,
-          localFileId,
-          {
-            type: "uploading",
-            abortController,
-            progress: 0,
-          }
-        )
-
-        uploadClient
-          .uploadFile(
-            {
-              formId: "",
-              ...element,
-            },
-            fileUrls.uploadUrl as string,
-            file,
-            (e: ProgressEvent) => {
-              const newProgress = Math.round((e.loaded * 100) / e.total)
-              uploadFileInfo.setStatus({
-                type: "uploading",
-                abortController,
-                progress: newProgress,
-              })
-            },
-            abortController.signal
-          )
-          .then(() => {
-            const uploadedInfo = uploadFileInfo.setStatus({
-              type: "uploaded",
-              fileId: fileUrls.fileId as string,
-              fileUrls,
-            })
-            resolve(uploadedInfo)
-          })
-          .catch((error: Error) => {
-            reject(error)
-          })
-      })
-    },
-    [uploadClient, element, getNextLocalFileId]
-  )
 
   const dropHandler = createDropHandler({
     acceptMultipleFiles:
@@ -444,47 +350,51 @@ function ChatInput({
     maxSize: maxFileSize,
   })
 
-  const handleSubmit = useCallback((): void => {
-    // We want the chat input to always be in focus
-    // even if the user clicks the submit button
-    if (chatInputRef.current) {
-      chatInputRef.current.focus()
-    }
+  const submitChatInput = useCallback(
+    (audioInfo?: UploadedFileInfoProto): void => {
+      // We want the chat input to always be in focus
+      // even if the user clicks the submit button
+      if (chatInputRef.current) {
+        chatInputRef.current.focus()
+      }
 
-    if (!dirty || disabled) {
-      return
-    }
+      if (!dirty || disabled) {
+        return
+      }
 
-    const audioInfo = createChatInputAudioFileInfo()
-    const filesValue = createChatInputWidgetFilesValue()
+      const filesValue = createChatInputWidgetFilesValue()
 
-    const composedValue: IChatInputValue = {
-      data: value,
-      fileUploaderState: filesValue,
-      audioFileInfo: audioInfo,
-    }
+      const composedValue: IChatInputValue = {
+        data: value,
+        fileUploaderState: filesValue,
+        audioFileInfo: audioInfo,
+      }
 
-    widgetMgr.setChatInputValue(
+      widgetMgr.setChatInputValue(
+        element,
+        composedValue,
+        { fromUi: true },
+        fragmentId
+      )
+      setFiles([])
+      setValue("")
+      autoExpand.clearScrollHeight()
+    },
+    [
+      dirty,
+      disabled,
+      value,
+      createChatInputWidgetFilesValue,
+      widgetMgr,
       element,
-      composedValue,
-      { fromUi: true },
-      fragmentId
-    )
-    setFiles([])
-    setAudioFile(null)
-    setValue("")
-    autoExpand.clearScrollHeight()
-  }, [
-    dirty,
-    disabled,
-    value,
-    createChatInputWidgetFilesValue,
-    createChatInputAudioFileInfo,
-    widgetMgr,
-    element,
-    fragmentId,
-    autoExpand,
-  ])
+      fragmentId,
+      autoExpand,
+    ]
+  )
+
+  const handleSubmit = useCallback(() => {
+    submitChatInput()
+  }, [submitChatInput])
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     const { metaKey, ctrlKey, shiftKey } = e
@@ -606,22 +516,10 @@ function ChatInput({
 
   const showDropzone = acceptFile !== AcceptFileValue.None && fileDragged
 
-  // Combine files and audioFile for display
-  const allUploadedItems = useMemo(() => {
-    const items = [...files]
-    if (audioFile) {
-      items.push(audioFile)
-    }
-    return items
-  }, [files, audioFile])
-
   return (
     <>
       {acceptFile === AcceptFileValue.None ? null : (
-        <ChatUploadedFiles
-          items={allUploadedItems}
-          onDelete={handleDeleteFileOrAudio}
-        />
+        <ChatUploadedFiles items={files} onDelete={deleteFile} />
       )}
       <StyledChatInputContainer
         className="stChatInput"
