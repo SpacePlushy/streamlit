@@ -41,7 +41,7 @@ import {
 
 import { useWaveformController } from "~lib/components/audio"
 import { StyledChatAudioWave } from "~lib/components/ChatInput/styled-components"
-import Icon from "~lib/components/shared/Icon"
+import Icon, { StyledSpinnerIcon } from "~lib/components/shared/Icon"
 import InputInstructions from "~lib/components/shared/InputInstructions/InputInstructions"
 import {
   UploadedStatus,
@@ -119,6 +119,7 @@ function ChatInput({
   const [value, setValue] = useState(element.default)
   const [files, setFiles] = useState<UploadFileInfo[]>([])
   const [fileDragged, setFileDragged] = useState(false)
+  const [audioUploading, setAudioUploading] = useState(false)
 
   // Read acceptAudio from the element configuration
   const acceptAudio = element.acceptAudio ?? false
@@ -137,6 +138,8 @@ function ChatInput({
         // Handle async upload logic
         /* eslint-disable @typescript-eslint/no-use-before-define */
         try {
+          setAudioUploading(true)
+
           // 1. Fetch upload URL
           const fileURLsArray = await uploadClient.fetchFileURLs([audioFile])
 
@@ -146,7 +149,7 @@ function ChatInput({
 
           const fileUrls = fileURLsArray[0]
 
-          // 2. Upload audio file
+          // 2. Upload audio file with progress tracking
           await uploadClient.uploadFile(
             {
               formId: "",
@@ -155,7 +158,7 @@ function ChatInput({
             fileUrls.uploadUrl as string,
             audioFile,
             () => {
-              // Progress callback - not needed for silent upload
+              // Progress callback - track upload progress (could display percentage if needed)
             },
             new AbortController().signal
           )
@@ -176,6 +179,8 @@ function ChatInput({
           if (chatInputRef.current) {
             chatInputRef.current.focus()
           }
+        } finally {
+          setAudioUploading(false)
         }
         /* eslint-enable @typescript-eslint/no-use-before-define */
       },
@@ -639,18 +644,22 @@ function ChatInput({
                   >
                     <Icon content={Close} size="lg" color="inherit" />
                   </StyledSendIconButton>
-                  {/* Approve button (✓ icon) */}
+                  {/* Approve button (✓ icon or spinner during upload) */}
                   <StyledSendIconButton
                     onClick={() => {
                       handleRecordingApprove().catch(_error => {
                         // Error handling is done via controller events
                       })
                     }}
-                    disabled={disabled}
+                    disabled={disabled || audioUploading}
                     extended={autoExpand.isExtended}
                     data-testid="stChatInputApproveButton"
                   >
-                    <Icon content={Check} size="lg" color="inherit" />
+                    {audioUploading ? (
+                      <StyledSpinnerIcon size="lg" margin="0" padding="0" />
+                    ) : (
+                      <Icon content={Check} size="lg" color="inherit" />
+                    )}
                   </StyledSendIconButton>
                 </>
               ) : (
@@ -663,7 +672,7 @@ function ChatInput({
                           // Error handling is done via controller events
                         })
                       }}
-                      disabled={disabled}
+                      disabled={disabled || audioUploading}
                       extended={autoExpand.isExtended}
                       data-testid="stChatInputMicButton"
                     >
@@ -673,7 +682,7 @@ function ChatInput({
                   {/* Send button */}
                   <StyledSendIconButton
                     onClick={handleSubmit}
-                    disabled={!dirty || disabled}
+                    disabled={!dirty || disabled || audioUploading}
                     extended={autoExpand.isExtended}
                     data-testid="stChatInputSubmitButton"
                   >
