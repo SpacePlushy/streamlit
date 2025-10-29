@@ -72,6 +72,7 @@ import {
   StyledInputInstructionsContainer,
   StyledSendIconButton,
   StyledSendIconButtonContainer,
+  StyledWaveformContainer,
 } from "./styled-components"
 
 export interface Props {
@@ -540,25 +541,11 @@ function ChatInput({
             }
           >
             {/* Waveform - always mounted to ensure ref is available for initialization */}
-            <div
-              style={{
-                display: controller.state === "recording" ? "flex" : "none",
-                flex: controller.state === "recording" ? 1 : undefined,
-                alignItems: "center",
-                // Add right padding to account for the two buttons (cancel + approve)
-                // Each button is: iconSizes.xl + 2 * spacing.sm
-                // Total for 2 buttons: 2 * (iconSizes.xl + 2 * spacing.sm) + spacing.sm (gap)
-                paddingRight:
-                  controller.state === "recording"
-                    ? `calc(2 * (${theme.iconSizes.xl} + 2 * ${theme.spacing.sm}) + ${theme.spacing.sm})`
-                    : undefined,
-              }}
+            <StyledWaveformContainer
+              isRecording={controller.state === "recording"}
             >
-              <StyledChatAudioWave
-                ref={controller.mountRef}
-                style={{ width: "100%" }}
-              />
-            </div>
+              <StyledChatAudioWave ref={controller.mountRef} />
+            </StyledWaveformContainer>
 
             {acceptFile === AcceptFileValue.None ||
             controller.state === "recording" ? null : (

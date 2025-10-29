@@ -121,6 +121,7 @@ export const StyledChatAudioContainer = styled.div(({ theme }) => ({
 
 export const StyledChatAudioWave = styled.div(({ theme }) => ({
   position: "relative",
+  width: "100%",
   minHeight: `calc(${theme.sizes.minElementHeight} - 2 * ${theme.sizes.borderWidth})`,
   borderRadius: theme.radii.default,
   overflow: "hidden",

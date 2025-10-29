@@ -125,3 +125,20 @@ export const StyledInputInstructionsContainer = styled.div(({ theme }) => ({
   // and some additional margin between the icon and the text (spacing.sm).
   right: `calc(${theme.iconSizes.xl} + 2 * ${theme.spacing.sm} + ${theme.spacing.sm})`,
 }))
+
+interface StyledWaveformContainerProps {
+  isRecording: boolean
+}
+
+export const StyledWaveformContainer =
+  styled.div<StyledWaveformContainerProps>(({ theme, isRecording }) => ({
+    display: isRecording ? "flex" : "none",
+    flex: isRecording ? 1 : undefined,
+    alignItems: "center",
+    // Add right padding to account for the two buttons (cancel + approve)
+    // Each button is: iconSizes.xl + 2 * spacing.sm
+    // Total for 2 buttons: 2 * (iconSizes.xl + 2 * spacing.sm) + spacing.sm (gap)
+    paddingRight: isRecording
+      ? `calc(2 * (${theme.iconSizes.xl} + 2 * ${theme.spacing.sm}) + ${theme.spacing.sm})`
+      : undefined,
+  }))
