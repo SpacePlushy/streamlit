@@ -399,7 +399,7 @@ function ChatInput({
     ]
   )
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback((): void => {
     submitChatInput()
   }, [submitChatInput])
 
