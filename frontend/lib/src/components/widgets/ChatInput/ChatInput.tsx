@@ -227,10 +227,13 @@ function ChatInput({
       // Delete file from server if it was successfully uploaded
       if (file.status.type === "uploaded" && file.status.fileUrls.deleteUrl) {
         // Fire-and-forget deletion - errors are not critical to user flow
-        uploadClient.deleteFile(file.status.fileUrls.deleteUrl).catch(() => {
-          // Silently ignore deletion errors - file may already be deleted or server unavailable
-          // This is a cleanup operation that shouldn't block the user
-        })
+        uploadClient
+          .deleteFile(file.status.fileUrls.deleteUrl)
+          .catch(error => {
+            // Log deletion errors for observability, but don't block the user
+            // File may already be deleted or server unavailable
+            LOG.error("Failed to delete file from server", error)
+          })
       }
     },
     [uploadClient]
