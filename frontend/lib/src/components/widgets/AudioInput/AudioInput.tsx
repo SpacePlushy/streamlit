@@ -225,6 +225,10 @@ const AudioInput: React.FC<Props> = ({
     ]
   )
 
+  const controllerRef = useRef<ReturnType<
+    typeof useWaveformController
+  > | null>(null)
+
   const controller = useWaveformController({
     containerRef,
     sampleRate: element.sampleRate ?? undefined,
@@ -243,7 +247,9 @@ const AudioInput: React.FC<Props> = ({
         return Promise.resolve()
       },
       onRecordReady: async () => {
-        const duration = formatTime(controller.playback.getDurationMs())
+        const duration = formatTime(
+          controllerRef.current?.playback.getDurationMs() ?? 0
+        )
         setRecordingTime(duration)
         setProgressTime(duration)
         return Promise.resolve()
@@ -259,15 +265,22 @@ const AudioInput: React.FC<Props> = ({
         return Promise.resolve()
       },
       onPlaybackPause: async () => {
-        setProgressTime(formatTime(controller.playback.getCurrentTimeMs()))
+        setProgressTime(
+          formatTime(controllerRef.current?.playback.getCurrentTimeMs() ?? 0)
+        )
         return Promise.resolve()
       },
       onPlaybackFinish: async () => {
-        setProgressTime(formatTime(controller.playback.getDurationMs()))
+        setProgressTime(
+          formatTime(controllerRef.current?.playback.getDurationMs() ?? 0)
+        )
         return Promise.resolve()
       },
     },
   })
+
+  // Update the ref after controller is initialized
+  controllerRef.current = controller
 
   const {
     state,
