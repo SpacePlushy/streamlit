@@ -434,11 +434,8 @@ function ChatInput({
         return
       }
 
-      try {
-        await controller.start()
-      } catch {
-        // Error handling is done via controller events
-      }
+      // Error handling is done via controller events (onError, onPermissionDenied)
+      await controller.start()
     },
     [acceptAudio, disabled, controller]
   )
@@ -451,14 +448,11 @@ function ChatInput({
   }, [controller])
 
   const handleRecordingApprove = useCallback(async () => {
-    try {
-      // Stop recording and get the blob
-      const { blob } = await controller.stop()
-      // Approve the recording (encodes to WAV and triggers onApprove event which handles upload)
-      await controller.approve(blob)
-    } catch {
-      // Error handling is done via controller events
-    }
+    // Stop recording and get the blob
+    const { blob } = await controller.stop()
+    // Approve the recording (encodes to WAV and triggers onApprove event which handles upload)
+    // Error handling is done via controller events (onError) and in the onApprove handler for upload errors
+    await controller.approve(blob)
   }, [controller])
 
   // Handle setValue command from backend
