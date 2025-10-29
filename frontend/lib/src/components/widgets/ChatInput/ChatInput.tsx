@@ -528,7 +528,7 @@ function ChatInput({
   return (
     <>
       {acceptFile === AcceptFileValue.None ? null : (
-        <ChatUploadedFiles items={files} onDelete={deleteFile} />
+        <ChatUploadedFiles items={[...files]} onDelete={deleteFile} />
       )}
       <StyledChatInputContainer
         className="stChatInput"
