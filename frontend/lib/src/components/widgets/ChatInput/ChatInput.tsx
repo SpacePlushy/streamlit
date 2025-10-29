@@ -274,9 +274,9 @@ function ChatInput({
       return new FileUploaderStateProto({ uploadedFileInfo })
     }, [files])
 
-  const getNextLocalFileId = useCallback((): number => {
+  const getNextLocalFileId = (): number => {
     return counterRef.current++
-  }, [])
+  }
 
   const dropHandler = createDropHandler({
     acceptMultipleFiles:
